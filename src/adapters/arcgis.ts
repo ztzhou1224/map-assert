@@ -1,16 +1,86 @@
 import type { Feature, Geometry, Position } from 'geojson';
 import { mapState, type MapAdapter } from '../adapter.js';
 import type { BBox, FeatureId, LayerKind, LayerState } from '../types.js';
-import { lngLat, normBearing, withId, type FeatureIdOptions } from './shared.js';
+import { lngLat, normBearing, type FeatureIdOptions } from './shared.js';
+
+export interface ArcGISSelection {
+  /** Layer id or title. */
+  layer: string;
+  ids: FeatureId[];
+}
 
 export interface ArcGISAdapterOptions extends FeatureIdOptions {
   /**
-   * ArcGIS exposes highlights only as removable handles, so selection cannot be read back
-   * from a view. Supply it from wherever the application keeps it (object ids per layer).
+   * Replace how selection is read. By default the adapter combines the view's
+   * `selectionManager` (SDK 5.0+) with highlights recorded by `trackHighlights(view)`.
    */
-  selection?: (view: any) => { layer: string; ids: FeatureId[] }[] | Promise<{ layer: string; ids: FeatureId[] }[]>;
+  selection?: (view: any) => ArcGISSelection[] | Promise<ArcGISSelection[]>;
   /** Max features to read per queryable layer. Default 10000. */
   maxFeatures?: number;
+  /**
+   * Reproject a geometry to WGS84 (wkid 4326). Needed only for graphics in a spatial reference
+   * other than WGS84 / Web Mercator; pass the SDK's own operator, e.g.
+   * `(g) => projectOperator.execute(g, { wkid: 4326 })`. Queried layers are reprojected by the SDK.
+   */
+  toWGS84?: (geometry: any) => any;
+}
+
+// ---------------------------------------------------------------- highlight tracking
+
+type HighlightLog = Map<any, Map<object, any[]>>; // layer -> live handle -> targets
+const trackers = new WeakMap<object, HighlightLog>();
+
+/**
+ * Record what the application highlights, so highlights can be asserted as selection.
+ *
+ * A layer view's `highlight()` returns only a removable handle and the SDK offers no way to
+ * list live highlights. Call this once after creating the view; it wraps `highlight()` on
+ * every current and future layer view and forgets a highlight when its handle is removed.
+ * Returns a function that stops tracking.
+ */
+export function trackHighlights(view: any): () => void {
+  const log: HighlightLog = trackers.get(view) ?? new Map();
+  trackers.set(view, log);
+  const patched = new Map<any, any>();
+  const patch = (lv: any): void => {
+    if (!lv || typeof lv.highlight !== 'function' || patched.has(lv)) return;
+    const original = lv.highlight;
+    patched.set(lv, original);
+    lv.highlight = function (target: any, ...rest: any[]) {
+      const handle = original.call(this, target, ...rest);
+      const key = {};
+      const perLayer = log.get(lv.layer) ?? new Map<object, any[]>();
+      log.set(lv.layer, perLayer);
+      perLayer.set(key, Array.isArray(target) ? target : typeof target?.toArray === 'function' ? target.toArray() : [target]);
+      const remove = handle?.remove?.bind(handle);
+      if (handle && remove) {
+        handle.remove = () => {
+          perLayer.delete(key);
+          return remove();
+        };
+      }
+      return handle;
+    };
+  };
+  view.allLayerViews?.forEach?.(patch);
+  const watcher = view.allLayerViews?.on?.('change', (e: any) => e.added?.forEach(patch));
+  return () => {
+    watcher?.remove?.();
+    for (const [lv, original] of patched) lv.highlight = original;
+    trackers.delete(view);
+  };
+}
+
+/** Selection per layer object: `selectionManager` plus tracked highlights. Undefined when neither exists. */
+function nativeSelection(view: any): Map<any, any[]> | undefined {
+  const manager = view.selectionManager;
+  const log = trackers.get(view);
+  if (!manager && !log) return undefined;
+  const out = new Map<any, any[]>();
+  const add = (layer: any, items: any[]): void => void out.set(layer, [...(out.get(layer) ?? []), ...items]);
+  for (const s of manager?.selections ?? []) add(s.layer, s.selection ?? []);
+  for (const [layer, handles] of log ?? []) for (const targets of handles.values()) add(layer, targets);
+  return out;
 }
 
 const KINDS: Record<string, LayerKind> = {
@@ -69,9 +139,13 @@ export function esriToGeoJSON(g: any): Geometry | null {
 }
 
 /**
- * Reads an ArcGIS Maps SDK for JavaScript `MapView` / `SceneView` (never imported).
+ * Reads an ArcGIS Maps SDK for JavaScript `MapView` or `SceneView` (the SDK is never imported).
  * Asynchronous — feature layers are queried — so `await` the matchers:
  * `await expect(view).toHaveFeatureCount(3, { layer: 'parcels' })`.
+ *
+ * Layers are addressed by `id` or `title`. Group layers are flattened and pass their
+ * visibility down. A layer's `definitionExpression` is honoured, so hidden rows do not count.
+ * Selection is read from `view.selectionManager` (SDK 5.0+) and from `trackHighlights(view)`.
  */
 export function arcgisAdapter(options: ArcGISAdapterOptions = {}): MapAdapter<any> {
   return {
@@ -79,7 +153,8 @@ export function arcgisAdapter(options: ArcGISAdapterOptions = {}): MapAdapter<an
     canHandle: (t): t is any => typeof t === 'object' && t !== null && typeof (t as any).whenLayerView === 'function' && typeof (t as any).toMap === 'function',
     async snapshot(view) {
       await view.when?.();
-      const selection = (await options.selection?.(view)) ?? undefined;
+      const custom = (await options.selection?.(view)) ?? undefined;
+      const native = custom ? undefined : nativeSelection(view);
       const layers: LayerState[] = [];
       const visit = async (collection: any, parentVisible: boolean): Promise<void> => {
         for (const l of collection?.toArray?.() ?? []) {
@@ -96,6 +171,7 @@ export function arcgisAdapter(options: ArcGISAdapterOptions = {}): MapAdapter<an
             opacity: typeof l.opacity === 'number' ? l.opacity : 1,
             meta: { type: l.type },
           };
+          if (l.renderer?.type) state.style = { renderer: l.renderer.type, ...(l.renderer.field ? { field: l.renderer.field } : {}) };
           let graphics: any[] | undefined;
           let oidField: string | undefined;
           if (l.type === 'graphics') graphics = l.graphics.toArray();
@@ -110,12 +186,30 @@ export function arcgisAdapter(options: ArcGISAdapterOptions = {}): MapAdapter<an
             if (l.definitionExpression) state.meta!.definitionExpression = l.definitionExpression;
           }
           if (graphics) {
+            const toGeo = (g: any): Geometry => (esriToGeoJSON(g) ?? esriToGeoJSON(g && options.toWGS84 ? options.toWGS84(g) : null)) as Geometry;
+            const sourceIds = new Map<any, FeatureId>();
+            const byOid = new Map<string, FeatureId>();
             state.features = graphics.map((gr: any): Feature => {
               const attrs = { ...(gr.attributes ?? {}) };
               const oid = oidField ? attrs[oidField] : undefined;
-              return withId({ type: 'Feature', ...(oid !== undefined ? { id: oid } : {}), properties: attrs, geometry: esriToGeoJSON(gr.geometry) as Geometry }, options.idProperty ?? 'id');
+              // an explicitly requested id property wins over the object id, which is often synthetic
+              const id: FeatureId | undefined = (options.idProperty ? attrs[options.idProperty] : undefined) ?? oid ?? attrs.id ?? undefined;
+              if (id !== undefined) sourceIds.set(gr, id);
+              if (id !== undefined && oid !== undefined) byOid.set(String(oid), id);
+              return { type: 'Feature', ...(id !== undefined ? { id } : {}), properties: attrs, geometry: toGeo(gr.geometry) };
             });
-            if (selection) state.selectedIds = selection.filter((s) => s.layer === state.id || s.layer === state.name).flatMap((s) => s.ids);
+            if (custom) state.selectedIds = custom.filter((s) => s.layer === state.id || s.layer === state.name).flatMap((s) => s.ids);
+            else if (native) {
+              // an entry is an object id, or a Graphic (of this layer, or a query result carrying the object id)
+              const ids = (native.get(l) ?? [])
+                .map((t: any): FeatureId | undefined => {
+                  if (typeof t !== 'object' || t === null) return byOid.get(String(t)) ?? t;
+                  const oid = oidField ? t.attributes?.[oidField] : undefined;
+                  return sourceIds.get(t) ?? (oid !== undefined ? byOid.get(String(oid)) ?? oid : undefined) ?? t.attributes?.[options.idProperty ?? 'id'];
+                })
+                .filter((id): id is FeatureId => id !== undefined && id !== null);
+              state.selectedIds = [...new Map(ids.map((id) => [String(id), id])).values()];
+            }
           }
           layers.push(state);
         }
@@ -129,14 +223,14 @@ export function arcgisAdapter(options: ArcGISAdapterOptions = {}): MapAdapter<an
         const r = ext.coordinates[0]!;
         extent = [r[0]![0]!, r[0]![1]!, r[2]![0]!, r[2]![1]!];
       }
-      const rotation = view.rotation ?? (view.camera ? -view.camera.heading : 0);
+      // MapView: `rotation` turns north clockwise from screen-up. SceneView: `camera.heading` is the bearing itself.
+      const bearing = typeof view.rotation === 'number' ? -view.rotation : view.camera?.heading ?? 0;
       return mapState({
         engine: 'arcgis',
         view: {
           ...(c && typeof c.longitude === 'number' ? { center: lngLat(c.longitude, c.latitude) } : {}),
           ...(zoomOf(view) !== undefined ? { zoom: zoomOf(view)! } : {}),
-          // MapView.rotation turns north clockwise from screen-up, i.e. bearing = -rotation
-          bearing: normBearing(-rotation),
+          bearing: normBearing(bearing),
           pitch: view.camera?.tilt ?? 0,
           ...(extent ? { extent } : {}),
         },

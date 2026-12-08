@@ -83,10 +83,11 @@ What each adapter normalises:
 | Bearing | 0 | −rotation (rad) | as is | −rotation | −rotation |
 | Layer | each layer added to the map | each non-group layer, by zIndex | each style layer | each non-group layer | layer-tree nodes, reversed |
 | Features | `toGeoJSON()` | `source.getFeatures()` | inline GeoJSON source, else loaded tiles (`partial`) | `graphics` / `queryFeatures()` | `getFeatures()` |
-| Selection | `isSelected` callback | `Select` interactions | feature-state key | `selection` callback | `selectedFeatureIds()` |
+| Selection | `isSelected` callback | `Select` interactions | feature-state key | `selectionManager` + tracked highlights | `selectedFeatureIds()` |
 
-Selection is the least uniform concept across engines: only QGIS and OpenLayers can report it
-natively. Where an engine has none, the adapter takes the application's convention as an
+Selection is the least uniform concept across engines: only QGIS, OpenLayers and ArcGIS 5
+(`selectionManager`) can report it natively. ArcGIS highlights made through a layer view are
+handle-only, so `trackHighlights(view)` wraps `highlight()` to record them. Where an engine has none, the adapter takes the application's convention as an
 option rather than guessing.
 
 ### Comparisons
@@ -131,7 +132,9 @@ has nearly-coincident edges by construction, which is exactly where sweep-line o
 - **Hit testing** (`toHaveFeatureAtPixel`), popups, layout elements (legend, scale bar).
 - **MapLibre** style-layer `filter`s are not applied to a layer's features.
 - **Leaflet** circles lose their radius (`toGeoJSON` yields a point).
-- **ArcGIS** was exercised with client-side `FeatureLayer` and `GraphicsLayer` only, not
-  hosted services or `SceneView`; spatial references other than WGS84 / Web Mercator are skipped.
+- **ArcGIS** was exercised with client-side `FeatureLayer`, `GeoJSONLayer`, `GraphicsLayer` and
+  `GroupLayer` in `MapView` and `SceneView`, not with hosted services. `SceneView` reports no
+  zoom-comparable extent check and its zoom depends on the camera height. Client-side
+  `layerView.filter` is not applied.
 - Distances use a sphere (≤ ~0.5% absolute error); spatial feature matching is greedy and
   O(n·m).

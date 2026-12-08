@@ -41,9 +41,32 @@ dumping its project) participates by producing that JSON. Plain GeoJSON is accep
 | Leaflet | `map-assert/adapters/leaflet` | your convention: `leafletAdapter({ isSelected })` |
 | OpenLayers | `map-assert/adapters/openlayers` | `Select` interactions on the map |
 | MapLibre GL / Mapbox GL | `map-assert/adapters/maplibre` | feature-state `selected` (configurable) |
-| ArcGIS Maps SDK for JS | `map-assert/adapters/arcgis` (async — `await` the matchers) | `arcgisAdapter({ selection })` |
+| ArcGIS Maps SDK for JS | `map-assert/adapters/arcgis` (async — `await` the matchers) | `view.selectionManager` (SDK 5+) and `trackHighlights(view)` |
 | QGIS | [`tools/qgis_snapshot.py`](tools/qgis_snapshot.py) writes the JSON | `selectedFeatureIds()` |
 | anything else | implement `MapAdapter` (two methods) | you decide |
+
+### ArcGIS
+
+```ts
+import { arcgisAdapter, trackHighlights } from 'map-assert/adapters/arcgis';
+
+registerAdapter(arcgisAdapter());
+trackHighlights(view);                       // optional: make layerView.highlight() assertable
+
+await expect(view).toHaveFeatureSelected(1, 3, { layer: 'Parcels' });
+await expect(view).toHaveFeatureCount(2, { layer: 'parcels' });
+```
+
+- Works with `MapView` and `SceneView`; layers are addressed by `id` or `title`.
+- Feature layers are read with `queryFeatures()` and honour `definitionExpression`. Group layers
+  are flattened and pass their visibility down.
+- Selection comes from the view's `selectionManager` (SDK 5.0+). A layer view's `highlight()`
+  returns only a handle, so call `trackHighlights(view)` once if the application highlights
+  directly; `arcgisAdapter({ selection })` replaces both.
+- `idProperty` makes an attribute the feature id instead of the object id, which is synthetic for
+  GeoJSON and CSV layers.
+- Graphics in a spatial reference other than WGS84 / Web Mercator need
+  `arcgisAdapter({ toWGS84: (g) => projectOperator.execute(g, SpatialReference.WGS84) })`.
 
 ## Matchers
 
