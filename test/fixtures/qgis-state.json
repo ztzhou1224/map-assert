@@ -1,0 +1,192 @@
+{
+ "mapAssert": 1,
+ "engine": "qgis",
+ "layers": [
+  {
+   "id": "roads_46d18a29_5402_4005_85c2_6727c3dd40cc",
+   "name": "roads",
+   "kind": "vector",
+   "visible": true,
+   "opacity": 1.0,
+   "meta": {
+    "crs": "EPSG:4326",
+    "source": "LineString?crs=EPSG:4326&field=rid:string&field=name:string&uid={97878f06-98d8-45aa-95ea-ef7765c9b3f6}"
+   },
+   "features": [
+    {
+     "type": "Feature",
+     "id": "main-st",
+     "properties": {
+      "rid": "main-st",
+      "name": "Main St"
+     },
+     "geometry": {
+      "coordinates": [
+       [
+        7.438682576684938,
+        46.949820135797474
+       ],
+       [
+        7.442239619635607,
+        46.949820135797474
+       ],
+       [
+        7.445796662586276,
+        46.949820135797474
+       ]
+      ],
+      "type": "LineString"
+     }
+    }
+   ],
+   "selectedIds": [],
+   "style": {
+    "renderer": "singleSymbol"
+   }
+  },
+  {
+   "id": "parcels_b882fd10_a663_4b4f_9ebe_04e6883b024f",
+   "name": "parcels",
+   "kind": "vector",
+   "visible": true,
+   "opacity": 1.0,
+   "meta": {
+    "crs": "EPSG:4326",
+    "source": "Polygon?crs=EPSG:4326&field=pid:integer&field=owner:string&field=value:double&uid={707f51c0-b5f7-4c57-89c2-41178d12ae81}"
+   },
+   "features": [
+    {
+     "type": "Feature",
+     "id": 1,
+     "properties": {
+      "pid": 1,
+      "owner": "Ada",
+      "value": 100.5
+     },
+     "geometry": {
+      "coordinates": [
+       [
+        [
+         7.44,
+         46.95
+        ],
+        [
+         7.441317423315063,
+         46.95
+        ],
+        [
+         7.441317423315063,
+         46.950899321012635
+        ],
+        [
+         7.44,
+         46.950899321012635
+        ],
+        [
+         7.44,
+         46.95
+        ]
+       ]
+      ],
+      "type": "Polygon"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 2,
+     "properties": {
+      "pid": 2,
+      "owner": "Grace",
+      "value": 250.0
+     },
+     "geometry": {
+      "coordinates": [
+       [
+        [
+         7.441580907978076,
+         46.95
+        ],
+        [
+         7.442898331293138,
+         46.95
+        ],
+        [
+         7.442898331293138,
+         46.950899321012635
+        ],
+        [
+         7.441580907978076,
+         46.950899321012635
+        ],
+        [
+         7.441580907978076,
+         46.95
+        ]
+       ]
+      ],
+      "type": "Polygon"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": 3,
+     "properties": {
+      "pid": 3,
+      "owner": "Edsger",
+      "value": 75.25
+     },
+     "geometry": {
+      "coordinates": [
+       [
+        [
+         7.4431618159561515,
+         46.95
+        ],
+        [
+         7.444479239271214,
+         46.95
+        ],
+        [
+         7.444479239271214,
+         46.950899321012635
+        ],
+        [
+         7.4431618159561515,
+         46.950899321012635
+        ],
+        [
+         7.4431618159561515,
+         46.95
+        ]
+       ]
+      ],
+      "type": "Polygon"
+     }
+    }
+   ],
+   "selectedIds": [
+    1,
+    3
+   ],
+   "style": {
+    "renderer": "singleSymbol"
+   }
+  }
+ ],
+ "view": {
+  "center": [
+   7.44,
+   46.949999999999996
+  ],
+  "bearing": 0.0,
+  "pitch": 0,
+  "extent": [
+   7.42281950934675,
+   46.94121060653913,
+   7.457180490653234,
+   46.958787950321664
+  ],
+  "scale": 18871.227982340464,
+  "zoom": 14.995182983702424
+ }
+}
