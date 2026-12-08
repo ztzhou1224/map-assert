@@ -133,8 +133,8 @@ has nearly-coincident edges by construction, which is exactly where sweep-line o
 - **MapLibre** style-layer `filter`s are not applied to a layer's features.
 - **Leaflet** circles lose their radius (`toGeoJSON` yields a point).
 - **ArcGIS** was exercised with client-side `FeatureLayer`, `GeoJSONLayer`, `GraphicsLayer` and
-  `GroupLayer` in `MapView` and `SceneView`, not with hosted services. `SceneView` reports no
-  zoom-comparable extent check and its zoom depends on the camera height. Client-side
+  `GroupLayer` in `MapView` and `SceneView`, not with hosted services. For `SceneView` only centre,
+  heading, tilt and features were checked, not zoom or extent. Client-side
   `layerView.filter` is not applied.
 - Distances use a sphere (≤ ~0.5% absolute error); spatial feature matching is greedy and
   O(n·m).
