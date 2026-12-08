@@ -138,6 +138,6 @@ npm run test:engines  # Leaflet, OpenLayers, MapLibre GL, ArcGIS
 python3 test/qgis/run.py   # QGIS, needs python3-qgis
 ```
 
-Background and rationale: [design](docs/design.md) · research on
+Background and rationale: [design](docs/design.md) · [plan for the next features](docs/plan.md) · research on
 [benchmarks](docs/research/benchmarks.md), [library test suites](docs/research/library-test-suites.md)
 and [similarity metrics](docs/research/similarity-metrics.md).
